@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 from bs4 import BeautifulSoup
 import requests
 import streamlit as st
@@ -443,7 +444,60 @@ def scrape_website(target_url):
         return f"Chyba při načítání webu: {e}"
 
 
-# --- RYCHLÉ A SPOLEHLIVÉ NAPOJENÍ NA GOOGLE GEMINI ---
+# --- NADČASOVÉ A SAMOOPRAVNÉ NAPOJENÍ NA GOOGLE GEMINI ---
+def format_friendly_error(status_code, raw_text, model_name):
+    low = (raw_text or "").lower()
+    if status_code in (400, 401) and (
+        "api_key_invalid" in low or "api key not valid" in low
+    ):
+        return (
+            "❌ Zadaný Google AI klíč není platný. Zkontrolujte prosím, že jste"
+            " jej z Google AI Studia zkopíroval celý a bez mezer na začátku či"
+            " na konci."
+        )
+    if status_code == 429 or "resource_exhausted" in low or "quota" in low:
+        return (
+            "⏳ Bezplatný limit vašeho Google AI klíče byl dočasně vyčerpán"
+            " (příliš mnoho požadavků za minutu nebo za den). Počkejte prosím"
+            " 1 minutu a zkuste to znovu."
+        )
+    if status_code == 403 or "permission_denied" in low:
+        return (
+            "🔒 Váš Google AI klíč nemá povolený přístup k bezplatnému modelu"
+            " (nebo byl omezen v Google AI Studiu). Zkuste prosím na"
+            " aistudio.google.com/apikey vygenerovat nový klíč."
+        )
+    return (
+        f"❌ Nepodařilo se spojit s AI službou (kód {status_code}, model"
+        f" {model_name}). Zkuste to prosím za chvilku znovu."
+    )
+
+
+def score_gemini_model(model_name):
+    """Chytré hodnocení modelů: upřednostní rychlé textové a bezplatné modely."""
+    low = model_name.lower()
+    score = 0.0
+    if "latest" in low:
+        score += 50
+    if "hydrogen" in low or "flash-lite" in low:
+        score += 30
+    elif "flash" in low:
+        score += 25
+    if "preview" in low or "exp" in low:
+        score -= 20
+    if any(p in low for p in ("pro", "ultra", "carbon", "neon", "argon")):
+        score -= 30
+
+    # Přičte číslo verze (např. gemini-5-flash > gemini-3.8-flash), aby neřadil jen abecedně
+    match = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+    if match:
+        try:
+            score += float(match.group(1)) * 5
+        except ValueError:
+            pass
+    return score
+
+
 def call_gemini_model(model_name, headers, payload):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
     response = requests.post(url, headers=headers, json=payload, timeout=90)
@@ -453,21 +507,24 @@ def call_gemini_model(model_name, headers, payload):
         candidates = data.get("candidates", [])
         if candidates:
             parts = candidates[0].get("content", {}).get("parts", [])
-            # Spojíme všechny textové části a přeskočíme případné interní myšlenky (thought)
+            # Spojíme všechny textové bloky a přeskočíme interní uvažování (thought)
             text_parts = [
                 p.get("text", "")
                 for p in parts
-                if isinstance(p, dict) and p.get("text") and not p.get("thought")
+                if isinstance(p, dict)
+                and p.get("text")
+                and not p.get("thought")
             ]
             final_text = "\n".join(text_parts).strip()
             if final_text:
-                return True, final_text
-        return False, f"❌ Neočekávaná nebo prázdná odpověď od modelu {model_name}."
+                return True, final_text, 200
+        return (
+            False,
+            f"❌ Model {model_name} vrátil prázdnou odpověď.",
+            200,
+        )
 
-    return (
-        False,
-        f"❌ Chyba ({response.status_code}) u modelu {model_name}: {response.text[:350]}",
-    )
+    return False, response.text[:400], response.status_code
 
 
 def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
@@ -577,39 +634,54 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
     Piš naprosto přirozeně, lidsky a konverzačně v jazyce {lang}. Žádné strojové překlady ani škrobený žargon!
     """
 
-    # Bez parametru temperature (nové modely Gemini 4 jej nepotřebují / ignorují)
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
     }
 
-    # 1. Prioritní seznam aktuálních, rychlých a bezplatně dostupných textových modelů
+    # 1. Vrstva: Ověřené modely + oficiální "věčné" aliasy od Googlu (-latest)
     preferred_models = [
         "gemini-4-hydrogen",
+        "gemini-flash-latest",
+        "gemini-flash-lite-latest",
         "gemini-3.5-flash-lite",
         "gemini-3.8-flash",
-        "gemini-3.6-flash",
         "gemini-2.5-flash-lite",
     ]
 
-    last_error = "❌ Nepodařilo se spojit s žádným modelem Google Gemini."
+    # Pokud už v této relaci nějaký model fungoval, zkusíme ho jako první
+    cached_model = st.session_state.get("working_gemini_model")
+    if cached_model and cached_model in preferred_models:
+        preferred_models.remove(cached_model)
+        preferred_models.insert(0, cached_model)
+    elif cached_model:
+        preferred_models.insert(0, cached_model)
+
+    last_friendly_error = "❌ Nepodařilo se spojit se službou Google Gemini."
+    tried_models = set()
 
     for model_id in preferred_models:
+        tried_models.add(model_id)
         try:
-            ok, result = call_gemini_model(model_id, headers, payload)
+            ok, result, status_code = call_gemini_model(
+                model_id, headers, payload
+            )
             if ok:
+                st.session_state["working_gemini_model"] = model_id
                 return result, model_id
-            last_error = result
-            # Pokud je API klíč neplatný, nemá smysl zkoušet další modely
-            if "API_KEY_INVALID" in result or "API key not valid" in result:
-                return (
-                    "❌ Zadaný Google AI API klíč je neplatný. Zkontrolujte jej"
-                    " prosím v Google AI Studiu (nebo v Streamlit Secrets).",
-                    "",
-                )
-        except Exception as e:
-            last_error = f"❌ Chyba spojení u modelu {model_id}: {e}"
 
-    # 2. Záložní vyfiltrovaná detekce (pouze kdyby všech 5 hlavních modelů selhalo)
+            last_friendly_error = format_friendly_error(
+                status_code, result, model_id
+            )
+            # Neplatný API klíč -> okamžitě skončíme, nemá smysl zkoušet další modely
+            if status_code in (400, 401) and (
+                "api_key_invalid" in result.lower()
+                or "api key not valid" in result.lower()
+            ):
+                return last_friendly_error, ""
+        except Exception as e:
+            last_friendly_error = f"❌ Chyba síťového spojení: {e}"
+
+    # 2. Vrstva: Chytrá samo-opravná záloha (spustí se jen pokud selžou všechny hlavní modely)
     excluded_keywords = (
         "tts",
         "image",
@@ -625,9 +697,10 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
         "veo",
         "imagen",
         "lyria",
-        "carbon",
-        "neon",
-        "argon",
+        "vision",
+        "aqa",
+        "tuned",
+        "learnlm",
     )
     try:
         res = requests.get(
@@ -636,7 +709,7 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
             timeout=10,
         )
         if res.status_code == 200:
-            extra_models = []
+            discovered = []
             for item in res.json().get("models", []):
                 m_name = item.get("name", "").replace("models/", "")
                 methods = item.get("supportedGenerationMethods", [])
@@ -644,20 +717,29 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
                 if (
                     "generateContent" in methods
                     and "gemini" in m_low
-                    and m_name not in preferred_models
+                    and m_name not in tried_models
                     and not any(bad in m_low for bad in excluded_keywords)
                 ):
-                    extra_models.append(m_name)
+                    discovered.append(m_name)
 
-            for model_id in sorted(extra_models, reverse=True)[:3]:
-                ok, result = call_gemini_model(model_id, headers, payload)
+            # Seřadíme podle chytrého skóre (nikoli slepě podle abecedy) a zkusíme max 4 nejlepší
+            ranked_models = sorted(
+                discovered, key=score_gemini_model, reverse=True
+            )[:4]
+            for model_id in ranked_models:
+                ok, result, status_code = call_gemini_model(
+                    model_id, headers, payload
+                )
                 if ok:
+                    st.session_state["working_gemini_model"] = model_id
                     return result, model_id
-                last_error = result
+                last_friendly_error = format_friendly_error(
+                    status_code, result, model_id
+                )
     except Exception:
         pass
 
-    return last_error, ""
+    return last_friendly_error, ""
 
 
 # --- HLAVNÍ SPOUŠTĚCÍ LOGIKA ---
@@ -706,16 +788,17 @@ if generate_clicked:
             )
             status_placeholder.empty()
 
-            if not ads_result or ads_result.startswith("❌"):
-                st.error(ads_result or "❌ Generování vrátilo prázdný výsledek.")
+            if not used_model or not ads_result:
+                st.error(
+                    ads_result or "❌ Generování vrátilo prázdný výsledek."
+                )
             else:
                 st.success(
                     f"✅ Kompletní kampaň i analýza klíčových slov ("
                     f"{target_language}) je připravena! Najetím myší na"
                     " libovolný rámeček zobrazíte ikonku 📋 pro zkopírování:"
                 )
-                if used_model:
-                    st.caption(f"🤖 Vygenerováno modelem: `{used_model}`")
+                st.caption(f"🤖 Vygenerováno modelem: `{used_model}`")
                 st.markdown(ads_result)
 
 # --- VLASTNÍ NADČASOVÁ PATIČKA ---
