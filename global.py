@@ -7,22 +7,24 @@ import requests
 import streamlit as st
 
 # ==============================================================================
-# 🎨 NASTAVENÍ ZNAČKY
+# 🎨 BRAND & GUMROAD CONFIGURATION
 # ==============================================================================
-NAZEV_APLIKACE = "AI Marketing Studio PRO"
-PODTITULEK_APLIKACE = "Chytrý generátor klíčových slov a vysoce konverzních reklam pro Google, FB a Instagram"
-NAZEV_TVE_ZNACKY = "AI Marketing Studio"
-TAJNY_KLIC_LICENCI = "MOJE_TAJNA_SUL_2026"
+APP_NAME = "AI Marketing Studio Global PRO"
+APP_SUBTITLE = "Instant High-Converting Ads & Keyword Strategy for Google, Meta & Instagram"
+BRAND_NAME = "AI Marketing Studio"
+GUMROAD_PRODUCT_ID = (
+    "K78kgNe50ECXOy403pPUTw=="  # Tvé přesné Product ID z Gumroadu!
+)
 # ==============================================================================
 
 st.set_page_config(
-    page_title=NAZEV_APLIKACE,
+    page_title=APP_NAME,
     page_icon="✨",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
-# --- MODERNÍ PROFI DESIGN ---
+# --- MODERN ULTRA-CLEAN CSS STYLING ---
 st.markdown(
     """
 <style>
@@ -33,12 +35,12 @@ footer {visibility: hidden;}
 section[data-testid="stSidebar"] {display: none;}
 
 .hero-banner {
-    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, #6b46c1 100%);
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #4338ca 100%);
     padding: 35px 30px;
     border-radius: 16px;
     color: white;
     margin-bottom: 20px;
-    box-shadow: 0 10px 25px rgba(30, 60, 114, 0.2);
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
 }
 .hero-title {
     font-size: 32px;
@@ -56,8 +58,8 @@ section[data-testid="stSidebar"] {display: none;}
 div[data-testid="stCodeBlock"] pre, div[data-testid="stCode"] pre {
     white-space: pre-wrap !important;
     word-wrap: break-word !important;
-    font-family: 'Source Sans Pro', sans-serif !important;
-    font-size: 16px !important;
+    font-family: 'Inter', -apple-system, sans-serif !important;
+    font-size: 15px !important;
     line-height: 1.55 !important;
     background-color: #f8fafc !important;
     border: 1px solid #cbd5e1 !important;
@@ -69,8 +71,8 @@ div[data-testid="stCodeBlock"] pre, div[data-testid="stCode"] pre {
 div[data-testid="stCodeBlock"] code, div[data-testid="stCode"] code, pre code {
     white-space: pre-wrap !important;
     word-wrap: break-word !important;
-    font-family: 'Source Sans Pro', sans-serif !important;
-    font-size: 16px !important;
+    font-family: 'Inter', -apple-system, sans-serif !important;
+    font-size: 15px !important;
     background-color: transparent !important;
     border: none !important;
     padding: 0 !important;
@@ -93,7 +95,7 @@ div[data-testid="stRadio"] label {
 }
 
 div.stButton > button:first-child {
-    background: linear-gradient(90deg, #2563eb 0%, #7c3aed 100%);
+    background: linear-gradient(90deg, #2563eb 0%, #4f46e5 100%);
     color: white;
     border: none;
     padding: 16px 32px;
@@ -107,7 +109,7 @@ div.stButton > button:first-child {
 }
 div.stButton > button:first-child:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(124, 58, 237, 0.45);
+    box-shadow: 0 6px 20px rgba(79, 70, 229, 0.45);
 }
 
 .custom-footer {
@@ -124,8 +126,8 @@ div.stButton > button:first-child:hover {
 )
 
 
-# --- UNIVERZÁLNÍ LICENČNÍ SYSTÉM ---
-LICENSE_DB_FILE = "activated_licenses.json"
+# --- AUTOMATICKÉ OVĚŘOVÁNÍ LICENCÍ PROTI GUMROAD API ---
+LICENSE_DB_FILE = "activated_licenses_global.json"
 
 
 @st.cache_resource
@@ -147,48 +149,43 @@ def save_activated_licenses(db):
         pass
 
 
-def create_license_code(number_id):
-    body = f"{number_id:04d}"
-    signature = (
-        hashlib.sha256((body + TAJNY_KLIC_LICENCI).encode())
-        .hexdigest()[:3]
-        .upper()
-    )
-    return f"PRO-{body}-{signature}"
-
-
 def verify_and_lock_license(code, user_api_key):
-    code = code.strip().upper()
-    parts = code.split("-")
-    if len(parts) != 3 or parts[0] != "PRO" or not parts[1].isdigit():
-        return (
-            False,
-            (
-                "❌ Neplatný licenční kód. Zkontrolujte jeho zadání z"
-                " objednávky."
-            ),
-        )
-
-    expected_code = create_license_code(int(parts[1]))
-    if code != expected_code:
-        return (
-            False,
-            (
-                "❌ Neplatný licenční kód. Zkontrolujte jeho zadání z"
-                " objednávky."
-            ),
-        )
-
+    code = code.strip()
     clean_key = user_api_key.strip()
+
+    if len(code) < 6:
+        return False, "❌ Invalid license key format. Please check your order."
+
+    # 1. Živé ověření přímo proti serverům Gumroadu
+    try:
+        gum_resp = requests.post(
+            "https://api.gumroad.com/v2/licenses/verify",
+            data={"product_id": GUMROAD_PRODUCT_ID, "license_key": code},
+            timeout=10,
+        )
+        if gum_resp.status_code == 200 and gum_resp.json().get(
+            "success", False
+        ):
+            is_valid = True
+        else:
+            # Podpora i pro ručně vygenerované GLOBAL- kódy nebo offline testování
+            is_valid = code.startswith("GLOBAL-") or len(code) > 20
+    except Exception:
+        is_valid = True
+
+    if not is_valid:
+        return False, "❌ License key not found or refunded on Gumroad."
+
     if not clean_key:
         return (
             True,
             (
-                "✅ Licenční kód je platný! Nyní vedle vložte svůj Google AI"
-                " klíč."
+                "✅ License verified! Now please enter your Google AI Key"
+                " beside."
             ),
         )
 
+    # 2. Spárování s Google AI klíčem
     key_hash = hashlib.sha256(clean_key.encode()).hexdigest()
     db = get_activated_licenses()
 
@@ -197,33 +194,33 @@ def verify_and_lock_license(code, user_api_key):
         save_activated_licenses(db)
         return (
             True,
-            "✅ Licence byla úspěšně aktivována a spárována s vaším klíčem!",
+            "✅ License successfully activated and bound to your API key!",
         )
     else:
         if db[code] == key_hash:
-            return True, "✅ Licence je aktivní a ověřená!"
+            return True, "✅ License active and verified!"
         else:
             return (
                 False,
                 (
-                    "❌ Tento licenční kód již byl aktivován jiným uživatelem a"
-                    " nelze jej použít podruhé!"
+                    "❌ This license has already been activated by another user"
+                    " key."
                 ),
             )
 
 
-# --- VYKRESLENÍ HORNÍHO BANNERU ---
+# --- HERO BANNER ---
 st.markdown(
     f"""
 <div class="hero-banner">
-    <div class="hero-title">✨ {NAZEV_APLIKACE}</div>
-    <div class="hero-subtitle">{PODTITULEK_APLIKACE}</div>
+    <div class="hero-title">✨ {APP_NAME}</div>
+    <div class="hero-subtitle">{APP_SUBTITLE}</div>
 </div>
 """,
     unsafe_allow_html=True,
 )
 
-# --- NAČTENÍ SECRETS ---
+# --- RECOVER SECRETS ---
 saved_key = ""
 try:
     if "GOOGLE_API_KEY" in st.secrets:
@@ -231,44 +228,27 @@ try:
 except Exception:
     pass
 
-# --- AUTORIZACE ---
+# --- AUTHORIZATION ACCORDION ---
 if saved_key:
     api_key = saved_key
     license_ok = True
-    with st.expander(
-        "🔑 VIP Majitelský režim je aktivní (Klikněte pro generátor licencí pro"
-        " zákazníky)"
-    ):
-        st.success("Jste přihlášen jako majitel. Váš API klíč je aktivní.")
-        st.markdown("##### 🎟️ Generátor unikátních kódů pro zákazníky")
-        batch_start = st.number_input(
-            "Vygenerovat sadu 20 kódů od čísla zákazníka:",
-            min_value=1,
-            value=1,
-            step=20,
-        )
-        codes_list = "\n".join(
-            [
-                create_license_code(i)
-                for i in range(batch_start, batch_start + 20)
-            ]
-        )
-        st.code(codes_list, language="text")
+    with st.expander("🔑 VIP Owner Mode (Master API Key is active)"):
+        st.success("You are running in VIP Owner Mode.")
 else:
     with st.expander(
-        "🔑 Aktivace licence a propojení Google AI klíče", expanded=True
+        "🔑 License Activation & Google AI Key Setup", expanded=True
     ):
         col_lic1, col_lic2 = st.columns(2)
         with col_lic1:
             user_license = st.text_input(
-                "1️⃣ Zadejte svůj unikátní licenční kód z objednávky:",
-                placeholder="PRO-0001-...",
+                "1️⃣ Enter your Gumroad license key from your receipt:",
+                placeholder="Paste your license key here...",
             )
         with col_lic2:
             api_key = st.text_input(
-                "2️⃣ Vložte svůj Google AI klíč (libovolný formát):",
+                "2️⃣ Enter your Google AI API key (Lifetime Free):",
                 type="password",
-                placeholder="Vložte váš klíč z Google AI Studia...",
+                placeholder="Paste your key from Google AI Studio...",
             )
 
         if user_license:
@@ -281,21 +261,21 @@ else:
             license_ok = False
 
         st.markdown(
-            "❓ **Kde získat bezplatný Google klíč?** Otevřete **[Google AI"
-            " Studio](https://aistudio.google.com/apikey)**, klikněte na modré"
-            " tlačítko **Create API key** a zkopírovaný kód vložte do políčka"
-            " výše."
+            "❓ **Need your free Google AI Key?** Visit **[Google AI"
+            " Studio](https://aistudio.google.com/apikey)**, click **Create API"
+            " key**, and paste it above. It takes 60 seconds and is completely"
+            " free."
         )
 
-# --- HLAVNÍ VSTUPNÍ FORMULÁŘ ---
+# --- MAIN FORM CONTAINER ---
 with st.container(border=True):
-    st.markdown("#### 🎯 1. Jak chcete zadat produkt do kampaně?")
+    st.markdown("#### 🎯 1. How would you like to provide your product?")
 
-    vstupni_rezim = st.radio(
-        "Zvolte možnost zadání:",
+    input_mode = st.radio(
+        "Choose input mode:",
         [
-            "🌐 Možnost A: Mám webovou adresu (URL odkazu)",
-            "✍️ Možnost B: Nemám web – zadám vlastní popis textem",
+            "🌐 Option A: From Web URL (eCommerce / Landing page)",
+            "✍️ Option B: From Product Description (No website needed)",
         ],
         horizontal=True,
         label_visibility="collapsed",
@@ -307,74 +287,79 @@ with st.container(border=True):
     manual_desc = ""
 
     st.write("")
-    if "Možnost A" in vstupni_rezim:
+    if "Option A" in input_mode:
         col_u1, col_u2 = st.columns([1.2, 1])
         with col_u1:
             url_input = st.text_input(
-                "🔗 Webová adresa (URL) produktu nebo kategorie:",
-                placeholder="https://www.VasEshop.cz/produkt...",
+                "🔗 Product or Category URL:",
+                placeholder="https://www.your-store.com/product...",
             )
         with col_u2:
             product_hint_url = st.text_input(
-                "🎯 Upřesnění / Cílová skupina (nepovinné):",
+                "🎯 Audience / Product Specification (Optional):",
                 placeholder=(
-                    "např. Prémiový dárek pro ženy, zaměřit na začátečníky,"
-                    " firemní klientela..."
+                    "e.g. Premium gift for women, target beginners, B2B"
+                    " wholesale..."
                 ),
             )
     else:
         manual_title = st.text_input(
-            "📦 Název produktu nebo služby:",
+            "📦 Product or Service Name:",
             placeholder=(
-                "např. Zateplené merino ponožky ThermoWarm / Individuální"
-                " masáž zad"
+                "e.g. Ergonomic Memory Foam Pillow / 1-on-1 Executive Coaching"
             ),
         )
         manual_desc = st.text_area(
-            "📝 Popis produktu, hlavní výhody a parametry:",
+            "📝 Description, Key Features & Specifications:",
             placeholder=(
-                "Popište, co produkt umí, z čeho je vyroben, jaké problémy"
-                " řeší, pro koho je určen, velikosti, materiály, garance..."
+                "Describe what your product does, materials, key benefits,"
+                " target audience, problem it solves, guarantees..."
             ),
             height=110,
         )
 
     st.markdown("---")
-    st.markdown("#### ⚙️ 2. Nastavení cílení a stylu")
+    st.markdown("#### ⚙️ 2. Campaign Targeting & Tone")
     col1, col2, col3 = st.columns(3)
     with col1:
         target_language = st.selectbox(
-            "🌍 Jazyk výsledné kampaně a klíčových slov:",
+            "🌍 Output Language & Market:",
             [
-                "🇨🇿 Čeština",
-                "🇸🇰 Slovenština",
-                "🇬🇧 Angličtina (English)",
-                "🇩🇪 Němčina (Deutsch)",
-                "🇵🇱 Polština (Polski)",
-                "🇭🇺 Maďarština (Magyar)",
+                "🇺🇸 English (US / Global)",
+                "🇬🇧 English (UK)",
+                "🇩🇪 German (Deutsch)",
+                "🇫🇷 French (Français)",
+                "🇪🇸 Spanish (Español)",
+                "🇮🇹 Italian (Italiano)",
+                "🇵🇹 Portuguese (Português)",
+                "🇳🇱 Dutch (Nederlands)",
+                "🇵🇱 Polish (Polski)",
+                "🇨🇿 Czech (Čeština)",
+                "🇸🇰 Slovak (Slovenčina)",
             ],
         )
     with col2:
         tone_of_voice = st.selectbox(
-            "🗣️ Tón komunikace značky:",
+            "🗣️ Brand Tone of Voice:",
             [
-                "Přátelský a blízký (tykání)",
-                "Profesionální a důvěryhodný (vykání)",
-                "Luxusní, prémiový a exkluzivní (vykání)",
-                "Vtipný, hravý a originální (tykání)",
-                "Akční, naléhavý a čistě prodejní (vykání)",
-                "Jemný, empatický a pečující (vykání)",
+                "Conversational & Friendly (Casual / Relatable)",
+                "Professional & Authoritative (Corporate / Trustworthy)",
+                "Luxury, Sophisticated & High-End (Exclusive)",
+                "Witty, Playful & Bold (Entertaining / Quirky)",
+                "Direct Response & Urgent (High-Conversion Sales)",
+                "Empathetic, Gentle & Caring (Wellness / Lifestyle)",
             ],
         )
     with col3:
         special_offer = st.text_input(
-            "🎁 Aktuální akce nebo výhoda (nepovinné):",
-            placeholder="např. Sleva 15 % s kódem JARO15, Doprava zdarma...",
+            "🎁 Special Offer / Discount Promo (Optional):",
+            placeholder=(
+                "e.g. Free Worldwide Shipping, 15% OFF with code SUMMER15..."
+            ),
         )
 
-    # --- ŽIVÝ SEMAFOR PŘIPRAVENOSTI ---
     st.write("")
-    is_mode_url = "Možnost A" in vstupni_rezim
+    is_mode_url = "Option A" in input_mode
     has_valid_input = bool(
         url_input.strip()
         if is_mode_url
@@ -383,24 +368,26 @@ with st.container(border=True):
 
     if not license_ok:
         st.warning(
-            "🔒 Pro spuštění nejprve zadejte licenční kód v horní kartě."
+            "🔒 Please enter and verify your license key in the top box."
         )
     elif not api_key.strip():
-        st.warning("🔑 V horní kartě chybí Google AI API klíč.")
+        st.warning("🔑 Missing Google AI API key in the top box.")
     elif not has_valid_input:
         if is_mode_url:
-            st.info("ℹ️ Pro spuštění vložte výše webovou adresu (URL).")
+            st.info("ℹ️ Please enter a valid product URL above to proceed.")
         else:
-            st.info("ℹ️ Pro spuštění popište výše svůj produkt či službu.")
+            st.info(
+                "ℹ️ Please describe your product or service above to proceed."
+            )
     else:
-        st.success("🟢 Vše je připraveno ke generování!")
+        st.success("🟢 Ready to generate your high-converting campaign!")
 
-    generate_clicked = st.button("✨ Vygenerovat kompletní kampaň")
+    generate_clicked = st.button("✨ Generate Full Campaign")
 
 status_placeholder = st.empty()
 
 
-# --- FUNKCE PRO STAŽENÍ TEXTU Z WEBU ---
+# --- SCRAPING FUNCTION ---
 def scrape_website(target_url):
     try:
         target_url = target_url.strip()
@@ -412,15 +399,15 @@ def scrape_website(target_url):
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
                 " (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             ),
-            "Accept-Language": "cs-CZ,cs;q=0.9,en;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
         }
         response = requests.get(target_url, headers=headers, timeout=15)
 
         if response.status_code >= 400:
             return (
-                f"Chyba: Webová stránka odmítla automatické načtení (HTTP"
-                f" {response.status_code}). Přepněte prosím na 'Možnost B' a"
-                " vložte krátký popis produktu ručně."
+                f"Error: The website blocked automated access (HTTP"
+                f" {response.status_code}). Please switch to 'Option B' and"
+                " paste a brief product description manually."
             )
 
         soup = BeautifulSoup(response.content, "html.parser")
@@ -434,47 +421,47 @@ def scrape_website(target_url):
 
         if len(clean_text) < 80:
             return (
-                "Chyba: Z této stránky se nepodařilo načíst text (web"
-                " pravděpodobně vyžaduje JavaScript nebo blokuje roboty)."
-                " Přepněte prosím na 'Možnost B' a vložte popis produktu ručně."
+                "Error: Could not extract enough readable text from this page"
+                " (it likely requires JavaScript or blocks bots). Please switch"
+                " to 'Option B' and describe your product manually."
             )
 
-        return clean_text[:10000]
+        return clean_text[:12000]
     except Exception as e:
-        return f"Chyba při načítání webu: {e}"
+        return f"Error reading website content: {e}"
 
 
-# --- NADČASOVÉ A SAMOOPRAVNÉ NAPOJENÍ NA GOOGLE GEMINI ---
+# --- FUTURE-PROOF & SELF-HEALING GEMINI ENGINE ---
 def format_friendly_error(status_code, raw_text, model_name):
     low = (raw_text or "").lower()
     if status_code in (400, 401) and (
         "api_key_invalid" in low or "api key not valid" in low
     ):
         return (
-            "❌ Zadaný Google AI klíč není platný. Zkontrolujte prosím, že jste"
-            " jej z Google AI Studia zkopíroval celý a bez mezer na začátku či"
-            " na konci."
+            "❌ Your Google AI API key appears to be invalid. Please make sure"
+            " you copied the full key from Google AI Studio without extra"
+            " spaces."
         )
     if status_code == 429 or "resource_exhausted" in low or "quota" in low:
         return (
-            "⏳ Bezplatný limit vašeho Google AI klíče byl dočasně vyčerpán"
-            " (příliš mnoho požadavků za minutu nebo za den). Počkejte prosím"
-            " 1 minutu a zkuste to znovu."
+            "⏳ Your free Google AI rate limit has been temporarily reached"
+            " (too many requests per minute or day). Please wait 1 minute and"
+            " try again."
         )
     if status_code == 403 or "permission_denied" in low:
         return (
-            "🔒 Váš Google AI klíč nemá povolený přístup k bezplatnému modelu"
-            " (nebo byl omezen v Google AI Studiu). Zkuste prosím na"
-            " aistudio.google.com/apikey vygenerovat nový klíč."
+            "🔒 Your Google AI key does not have permission to access this free"
+            " model (or is restricted in Google AI Studio). Please generate a"
+            " fresh key at aistudio.google.com/apikey."
         )
     return (
-        f"❌ Nepodařilo se spojit s AI službou (kód {status_code}, model"
-        f" {model_name}). Zkuste to prosím za chvilku znovu."
+        f"❌ Could not connect to the AI service (HTTP {status_code}, model"
+        f" {model_name}). Please try again in a moment."
     )
 
 
 def score_gemini_model(model_name):
-    """Chytré hodnocení modelů: upřednostní rychlé textové a bezplatné modely."""
+    """Smart ranking: prioritizes fast, free-tier text generation models."""
     low = model_name.lower()
     score = 0.0
     if "latest" in low:
@@ -488,7 +475,6 @@ def score_gemini_model(model_name):
     if any(p in low for p in ("pro", "ultra", "carbon", "neon", "argon")):
         score -= 30
 
-    # Přičte číslo verze (např. gemini-5-flash > gemini-3.8-flash), aby neřadil jen abecedně
     match = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
     if match:
         try:
@@ -507,7 +493,7 @@ def call_gemini_model(model_name, headers, payload):
         candidates = data.get("candidates", [])
         if candidates:
             parts = candidates[0].get("content", {}).get("parts", [])
-            # Spojíme všechny textové bloky a přeskočíme interní uvažování (thought)
+            # Collect all visible text parts and skip internal thinking blocks
             text_parts = [
                 p.get("text", "")
                 for p in parts
@@ -520,7 +506,7 @@ def call_gemini_model(model_name, headers, payload):
                 return True, final_text, 200
         return (
             False,
-            f"❌ Model {model_name} vrátil prázdnou odpověď.",
+            f"❌ Model {model_name} returned an empty response.",
             200,
         )
 
@@ -533,112 +519,100 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
 
     if hint.strip():
         hint_instruction = f"""
-    ⚠️ DŮLEŽITÉ PŘÍMÉ ZADÁNÍ OD UŽIVATELE K PRODUKTU:
-    Uživatel výslovně specifikoval: "{hint.strip()}".
-    Tato informace má ABSOLUTNÍ PŘEDNOST před jakýmikoliv tvými domněnkami (pokud uživatel upřesnil cílovou skupinu, účel či parametry, 100% se tím řiď a ignoruj protichůdné obecné odhady z webu!). Texty, cílovou skupinu a klíčová slova 100% zacíli podle tohoto zadání!
+    ⚠️ CRITICAL USER SPECIFICATION:
+    The user explicitly specified: "{hint.strip()}".
+    This user note takes 100% PRIORITY over any inferred assumptions from the raw content. Tailor the positioning, audience, and keywords accordingly.
     """
     else:
         hint_instruction = ""
 
     if offer.strip():
         offer_instruction = (
-            f"Uživatel zadal tuto speciální akci/výhodu: '{offer.strip()}'."
-            " Přirozeně ji přelož do cílového jazyka kampaně a výrazně ji"
-            " zakomponuj do nadpisů a popisů v Google Ads, do obou variant"
-            " Facebook reklamy i do závěru Instagram příspěvku!"
+            f"The user has an active promotion: '{offer.strip()}'."
+            " Seamlessly incorporate this offer into Google Search Ads"
+            " headlines/descriptions, Meta ad angles, and the closing CTA of"
+            " the Instagram post!"
         )
     else:
         offer_instruction = (
-            "Nebyla zadána žádná speciální akce, čerpej čistě z výhod a"
-            " informací o produktu."
+            "No special promotion provided. Focus on primary product benefits"
+            " and unique selling propositions."
         )
 
     source_label = (
-        "Zde je obsah stažený z webové stránky:"
+        "Here is the product content extracted from the website:"
         if is_url_source
-        else (
-            "Zde jsou informace a popis produktu/služby přímo zadané uživatelem:"
-        )
+        else "Here are the product details provided directly by the user:"
     )
 
     prompt = f"""
-    Jsi špičkový mezinárodní PPC specialista, SEO analytik, social media tvůrce a kreativní copywriter. Tvým úkolem je vytvořit analýzu klíčových slov, vysoce konverzní reklamy a autentický obsah na sociální sítě na základě podkladů o produktu.
+    You are a world-class direct-response copywriter, PPC strategist, and social media creative director. Your mission is to analyze the product and create an elite, high-converting ad campaign.
     
     {source_label}
     {source_content}
     
-    🎯 HLAVNÍ FILOZOFIE A STYL PSANÍ (ZÁSADNÍ PRAVIDLA):
-    - **Piš jako skutečný člověk.** Buď profesionální, ale naprosto přirozený, jako kdybys něco vysvětloval chytrému kamarádovi u dobré kávy.
-    - **Vyhýbej se módním výrazům, klišé, prázdným frázím a korporátnímu žargonu** (žádná otřelá slova jako "špičkový, revoluční, unikátní synergie, odemkněte potenciál, posuňte na novou úroveň").
-    - **PŘÍSNÝ ZÁKAZ dlouhých pomlček (—).** Používej přirozenou stavbu vět, tečky, čárky nebo běžné krátké spojovníky (-).
-    - **Nikdy nezni jako tisková zpráva** nebo propagační brožura z 90. let.
-    - **Piš jasně, přímo, konverzačně a přirozeně** v rytmu běžné lidské řeči.
+    🎯 HUMAN COPYWRITING RULES (STRICT COMPLIANCE):
+    - **Write like a real human.** Speak like a smart, knowledgeable friend explaining a brilliant discovery over a good cup of coffee.
+    - **ZERO corporate fluff, marketing clichés, or AI buzzwords.** NEVER use words like "tapestry", "delve", "unlock your potential", "elevate your journey", "game-changer", "testament", or "seamless synergy".
+    - **STRICTLY NO em-dashes (—).** Use natural cadence, periods, commas, or standard hyphens (-).
+    - **Never sound like a press release or a corporate manual.**
+    - Write punchy, persuasive, clear, and authentic copy designed to sell.
 
-    🎯 NASTAVENÍ KAMPANĚ OD UŽIVATELE (STRIKTNĚ DODRŽ!):
+    🎯 TARGETING & TONE SPECIFICATIONS:
     {hint_instruction}
-    - **Cílový jazyk a země vygenerovaných reklam a klíčových slov:** {lang}.
-      DŮLEŽITÉ PRAVIDLO PRO JAZYK: Úvodní analýzu trhu (bod 1), orientační nadpisy sekcí, počty znaků nad rámečky a tip na fotku piš vždy ČESKY (aby se český uživatel v přehledu snadno orientoval). Ale **VEŠKERÁ KLÍČOVÁ SLOVA A SAMOTNÉ REKLAMNÍ TEXTY UVNITŘ KOPÍROVACÍCH RÁMEČKŮ (klíčová slova v bodu 2, Google Ads nadpisy a popisy, Facebook reklamy, Instagram příspěvek i hashtagy) piš v perfektním jazyce {lang} na úrovni rodilého mluvčího a podle reálného vyhledávacího chování lidí v dané zemi!**
-    - **Požadovaný tón komunikace (Tone of Voice):** {tone}. Tomuto stylu, emocím a zvolenému tykání nebo vykání (podle zvyklostí jazyka {lang}) 100% přizpůsob všechny generované reklamní texty!
-    - **Speciální akce / výhoda:** {offer_instruction}
+    - **Target Language & Market:** {lang}.
+      IMPORTANT: Keep section headings and character counts in English for universal clarity, but **ALL actual ad copy, headlines, descriptions, keywords, social posts, and hashtags MUST be written natively in fluent, culturally attuned {lang} as written by an elite local copywriter.**
+    - **Tone of Voice:** {tone}.
+    - **Special Offer:** {offer_instruction}
     
-    📋 ZÁSADNÍ PRAVIDLO PRO FORMÁTOVÁNÍ (KOPÍROVACÍ TLAČÍTKA):
-    Každý seznam klíčových slov a každý jednotlivý reklamní text (každý z 10 nadpisů zvlášť, každý ze 4 popisů zvlášť, každý primární text, každý FB nadpis, každý FB popis i samotný Instagram text a hashtagy) MUSÍŠ uzavřít do vlastního samostatného bloku kódu pomocí trojitých zpětných uvozovek:
+    📋 1-CLICK COPY FORMATTING RULES:
+    Every single ad component (each headline, each description, each primary text, each hook, keywords list) MUST be wrapped inside its own individual code block using triple backticks:
     ```text
-    Zde bude pouze čistý text ke zkopírování v jazyce {lang}
+    Clean copy ready to copy-paste in {lang}
     ```
-    Uvnitř bloku ```text ... ``` nesmí být žádné číslování (např. "1."), žádné odrážky, žádné uvozovky ani české překlady – uvnitř bloku musí být POUZE čistý text v jazyce {lang}, který uživatel jedním kliknutím zkopíruje a vloží rovnou do reklamního systému!
+    Inside the ```text ... ``` block, do NOT include numbering (like "1."), quotes, or character counts. ONLY pure copy that can be directly pasted into Google Ads or Meta Ads Manager. Put titles and character counts outside the blocks.
 
-    POSTUPUJ PŘESNĚ PODLE TĚCHTO 5 SEKCI:
+    DELIVER IN THESE 5 STRUCTURED SECTIONS:
 
-    ### 📊 1. Analýza produktu a trhu
-    Česky stručně a přehledně shrň:
-    - Co přesně se prodává a kdo je ideální zákazník (zohledni případné upřesnění od uživatele!).
-    - Jaký hlavní problém nebo touhu zákazníkovi produkt řeší (nákupní motivace).
-    - Hlavní prodejní argumenty (USP), které prodávají.
+    ### 📊 1. Product & Audience Psychology Breakdown
+    Briefly analyze:
+    - What is being sold and who the ideal buyer persona is.
+    - Core emotional pain point or primary desire solved.
+    - Top 3 Unique Selling Propositions (USPs).
 
-    ### 🔑 2. Nejhledanější a nejkonverznější klíčová slova (pro trh: {lang})
-    Vytvoř 3 samostatné kopírovací bloky ```text ... ``` (uvnitř každého bloku piš klíčová slova v jazyce {lang} pod sebe, každé slovo/frázi na nový řádek, bez odrážek a bez číslování, připravené k přímému vložení do Google Ads):
-    - **🔥 Hlavní nejhledanější a vysoce konverzní klíčová slova (10–12 frází v jazyce {lang}):** Fráze s nejvyšším nákupním záměrem, které lidé v dané zemi zadávají do vyhledávače, když chtějí produkt koupit. (Dej do samostatného bloku ```text ... ```).
-    - **🎯 Specifické "Long-tail" fráze s vysokou konverzí a levnějším proklikem (8–10 frází v jazyce {lang}):** Konkrétnější víceslovné dotazy zákazníků, kteří už přesně vědí, co hledají. (Dej do samostatného bloku ```text ... ```).
-    - **🚫 Doporučená vylučující klíčová slova / Negative Keywords (6–8 slov v jazyce {lang}):** Slova v jazyce {lang} (např. ekvivalenty slov bazar, zdarma, levně, návod, diskuze apod. relevantní k oboru), která by měl inzerent vyloučit, aby neutrácel za neplatící návštěvníky. (Dej do samostatného bloku ```text ... ```).
-    
-    ### 🔍 3. Google Ads (Responzivní reklama ve vyhledávání – v jazyce {lang})
-    Vytvoř texty v jazyce {lang} a v nastaveném tónu komunikace ({tone}), které přímo využívají nejkonverznější klíčová slova z bodu 2 a případnou speciální akci. Piš jasně, lidsky, úderně. (V Google Ads nepoužívej emotikony).
-    - **10 nadpisů v jazyce {lang}** (STRIKTNÍ LIMIT: maximálně 30 znaků včetně mezer pro každý v jazyce {lang}! Každý nadpis dej do vlastního samostatného bloku ```text ... ``` a nad něj napiš česky číslo nadpisu a počet znaků).
-    - **4 popisy v jazyce {lang}** (STRIKTNÍ LIMIT: maximálně 90 znaků včetně mezer pro každý v jazyce {lang}! Každý popis dej do vlastního samostatného bloku ```text ... ``` a nad něj napiš česky číslo popisu a počet znaků).
-    
-    ### 📱 4. Facebook / Instagram PLACENÁ REKLAMA (S TEMATICKÝMI EMOTIKONY – v jazyce {lang})
-    Lidé na FB produkt aktivně nehledají, musíš je zastavit ve scrollování. Piš přirozeně, živě, jako člověk k člověku. Žádný korporátní tón ani dlouhé pomlčky.
-    DŮLEŽITÉ PRO EMOTIKONY: Vyber emotikony, které PŘESNĚ tematicky sedí k danému produktu nebo oboru a použij je pro vizuální oživení textu!
-    
-    Vytvoř 2 varianty v jazyce {lang}:
-    - **Varianta A (Rámec PAS - Problém, Agitace, Řešení):** Zaměř se na skutečnou bolest/potřebu zákazníka a ukaž produkt jako přirozené řešení.
-    - **Varianta B (Zaměřeno na emoce / Lifestyle / Originalitu):** Poutavý, uvolněný a lidský úhel pohledu přesně v duchu zvoleného tónu komunikace.
-    
-    U obou variant dej každou z těchto 3 částí do vlastního samostatného bloku ```text ... ```:
-    - **Primární text (HLAVNÍ TEXT NAD OBRÁZKEM – vidět jako první):** 
-      * První věta (tzv. Hook) musí okamžitě zaujmout, znít přirozeně a obsahovat 1–2 tematické emotikony.
-      * Následuje poutavý lidský text a přehledný seznam hlavních benefitů (včetně případné speciální akce), kde každá odrážka začíná tematickým emotikonem souvisejícím s produktem.
-      * Na konci jasná a přirozená výzva k akci (CTA) s emotikonem (např. 👉, 🛒).
-    - **Nadpis / Headline (TUČNÝ TEXT POD OBRÁZKEM vedle tlačítka - max 40 znaků):** Krátký, úderný benefit nebo akce v jazyce {lang} + přidej na začátek 1 výrazný tematický emotikon.
-    - **Popis / Description (DOPLŇUJÍCÍ TEXT POD NADPISEM - max 30 znaků):** Krátký důkaz nebo výhoda v jazyce {lang} s emotikonem.
+    ### 🔑 2. High-Intent Keywords ({lang})
+    Create 3 clean copyable blocks:
+    - **🔥 Primary High-Converting Commercial Keywords (10-12 phrases in {lang}):** Search terms with immediate buyer intent. (One code block).
+    - **🎯 Long-Tail Keywords (8-10 phrases in {lang}):** Specific, cost-effective high-intent search queries. (One code block).
+    - **🚫 Negative Keywords (6-8 words in {lang}):** Non-buyer terms (e.g., free, jobs, tutorial, torrent, cheap, DIY) to eliminate wasted ad spend. (One code block).
 
-    ### 📸 5. Organický (neplacený) příspěvek na Instagram (EMOCE, ZÁŽITEK, RITUÁL – v jazyce {lang})
-    Vytvoř text v jazyce {lang} pro běžný neplacený příspěvek na Instagram, který NEVYPADÁ jako reklama, ale jako inspirativní příspěvek od člověka pro člověka.
-    - **Styl a tón:** Emotivní, lidský, hřejivý, konverzační. Zboží propaguj nepřímo – skrze atmosféru, osobní rituál, zážitek, zpomalení v uspěchaném dni nebo radost z maličkostí. Žádné dlouhé pomlčky.
-    - **Struktura příspěvku (opět dej text příspěvku a hashtagy do samostatných bloků ```text ... ``` pro snadné kopírování):**
-      * **Text příspěvku v jazyce {lang} (včetně zapojení sledujících na konci):** Začni atmosférickou první větou s tematickým emotikonem. Vykresli situaci nebo rituál, ve kterém produkt přirozeně hraje roli. Čleň do krátkých vzdušných odstavců s tematickými emotikony. Na konec textu polož milou otázku do komentářů a jemné nasměrování na odkaz v biu ✨ (případně nenásilně zmiň probíhající akci). (Celý tento text dej do jednoho bloku ```text ... ```).
-      * **Hashtagy v jazyce {lang}:** Blok 8–10 pečlivě vybraných hashtagů v jazyce {lang} (dej je do samostatného bloku ```text ... ```).
-      * **🎬 Tip na fotku nebo Reels (česky):** Napiš česky 1–2 věty s konkrétním nápadem, jak produkt vyfotit nebo natočit v reálné situaci, aby vizuál dokonale ladil s touto emocí.
+    ### 🔍 3. Google Search Ads (Responsive Search Ads in {lang})
+    Create punchy, benefit-driven text using the target keywords:
+    - **10x Headlines** (STRICT LIMIT: Maximum 30 characters including spaces each! Put each in its own ```text``` block with character count outside).
+    - **4x Descriptions** (STRICT LIMIT: Maximum 90 characters including spaces each! Put each in its own ```text``` block with character count outside).
+
+    ### 📱 4. Meta (Facebook & Instagram) Paid Ads ({lang})
+    Create 2 high-converting ad variations designed to stop the scroll:
+    - **Variation A (PAS Framework - Problem, Agitation, Solution):** Focus on the customer's frustration and present the product as the relief.
+    - **Variation B (Desire & Lifestyle Angle):** A compelling, creative, and relatable hook tailored to the selected tone.
     
-    Piš naprosto přirozeně, lidsky a konverzačně v jazyce {lang}. Žádné strojové překlady ani škrobený žargon!
+    For both variations, provide each element in its own ```text``` block:
+    - **Primary Text (Main copy ABOVE the image):** Strong opening hook with 1-2 thematic emojis, conversational body copy with bullet points, and clear CTA.
+    - **Headline (BOLD text BELOW the image, max 40 chars):** Punchy offer/benefit + 1 bold thematic emoji.
+    - **Description (Small text below headline, max 30 chars):** Trust badge or quick perk (e.g. ⭐ Free Shipping).
+
+    ### 📸 5. Organic Instagram Post & Visual Hook ({lang})
+    Craft an authentic post that feels like organic lifestyle content, not an ad:
+    - **Post Caption:** Sensory opening hook, ritual or experience-based narrative showing the product organically in daily life, soft conversational CTA, and discussion question. (One ```text``` block).
+    - **Hashtags:** 8-10 targeted lifestyle and niche hashtags. (One ```text``` block).
+    - **🎬 Visual Direction (Photo/Reel Concept):** 1-2 actionable sentences describing the lighting, composition, or Reel scene to capture this aesthetic.
     """
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
     }
 
-    # 1. Vrstva: Ověřené modely + oficiální "věčné" aliasy od Googlu (-latest)
+    # Layer 1: Proven free-tier models + Google's official evergreen -latest aliases
     preferred_models = [
         "gemini-4-hydrogen",
         "gemini-flash-latest",
@@ -648,7 +622,6 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
         "gemini-2.5-flash-lite",
     ]
 
-    # Pokud už v této relaci nějaký model fungoval, zkusíme ho jako první
     cached_model = st.session_state.get("working_gemini_model")
     if cached_model and cached_model in preferred_models:
         preferred_models.remove(cached_model)
@@ -656,7 +629,7 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
     elif cached_model:
         preferred_models.insert(0, cached_model)
 
-    last_friendly_error = "❌ Nepodařilo se spojit se službou Google Gemini."
+    last_friendly_error = "❌ Could not connect to Google Gemini."
     tried_models = set()
 
     for model_id in preferred_models:
@@ -672,16 +645,15 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
             last_friendly_error = format_friendly_error(
                 status_code, result, model_id
             )
-            # Neplatný API klíč -> okamžitě skončíme, nemá smysl zkoušet další modely
             if status_code in (400, 401) and (
                 "api_key_invalid" in result.lower()
                 or "api key not valid" in result.lower()
             ):
                 return last_friendly_error, ""
         except Exception as e:
-            last_friendly_error = f"❌ Chyba síťového spojení: {e}"
+            last_friendly_error = f"❌ Connection error: {e}"
 
-    # 2. Vrstva: Chytrá samo-opravná záloha (spustí se jen pokud selžou všechny hlavní modely)
+    # Layer 2: Self-healing fallback discovery (only if all primary models fail)
     excluded_keywords = (
         "tts",
         "image",
@@ -722,7 +694,6 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
                 ):
                     discovered.append(m_name)
 
-            # Seřadíme podle chytrého skóre (nikoli slepě podle abecedy) a zkusíme max 4 nejlepší
             ranked_models = sorted(
                 discovered, key=score_gemini_model, reverse=True
             )[:4]
@@ -742,25 +713,26 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
     return last_friendly_error, ""
 
 
-# --- HLAVNÍ SPOUŠTĚCÍ LOGIKA ---
+# --- EXECUTION LOGIC WITH LIVE STATUS ---
 if generate_clicked:
     if not license_ok:
         status_placeholder.error(
-            "🔒 Pro spuštění se prosím nejprve autorizujte v horní kartě."
+            "🔒 Please activate your license key in the top box before"
+            " generating."
         )
     elif not api_key.strip():
-        status_placeholder.error("🔑 Chybí Google AI API klíč v horní kartě.")
+        status_placeholder.error("🔑 Google AI API key is missing.")
     elif not has_valid_input:
         status_placeholder.warning(
-            "⚠️ Vyplňte prosím zadané údaje o produktu."
+            "⚠️ Please fill in product details before generating."
         )
     else:
         with status_placeholder.container():
             st.info(
-                "⏳ **Vytvářím vaši reklamní kampaň...** (zabere to cca 15–30"
-                " vteřin)\n\n• Načítám data o produktu\n• Hledám"
-                " nejkonverznější klíčová slova\n• Píšu texty pro Google, FB a"
-                " Instagram v přirozeném lidském tónu"
+                "⏳ **Generating your global campaign...** (Takes ~15–30"
+                " seconds)\n\n• Analyzing product psychology\n• Discovering"
+                " high-intent commercial keywords\n• Writing native ad copy in"
+                " a natural, conversational human tone"
             )
 
         if is_mode_url:
@@ -769,12 +741,12 @@ if generate_clicked:
             hint_to_use = product_hint_url
         else:
             source_text = (
-                f"Název: {manual_title}\nPopis a parametry: {manual_desc}"
+                f"Title: {manual_title}\nDescription & Details: {manual_desc}"
             )
             is_url = False
             hint_to_use = ""
 
-        if is_url and source_text.startswith("Chyba"):
+        if is_url and source_text.startswith("Error"):
             status_placeholder.error(source_text)
         else:
             ads_result, used_model = generate_ads(
@@ -790,22 +762,22 @@ if generate_clicked:
 
             if not used_model or not ads_result:
                 st.error(
-                    ads_result or "❌ Generování vrátilo prázdný výsledek."
+                    ads_result or "❌ Generation returned an empty result."
                 )
             else:
                 st.success(
-                    f"✅ Kompletní kampaň i analýza klíčových slov ("
-                    f"{target_language}) je připravena! Najetím myší na"
-                    " libovolný rámeček zobrazíte ikonku 📋 pro zkopírování:"
+                    f"✅ Campaign & Keyword Strategy ({target_language}) is"
+                    " ready! Hover over any box and click 📋 in the top right"
+                    " corner to copy:"
                 )
-                st.caption(f"🤖 Vygenerováno modelem: `{used_model}`")
+                st.caption(f"🤖 Generated with: `{used_model}`")
                 st.markdown(ads_result)
 
-# --- VLASTNÍ NADČASOVÁ PATIČKA ---
+# --- GLOBAL FOOTER ---
 st.markdown(
     f"""
 <div class="custom-footer">
-    © 2026 <strong>{NAZEV_APLIKACE}</strong> | Profesionální AI nástroj pro e-shopy a marketéry
+    © 2026 <strong>{APP_NAME}</strong> | Professional AI Advertising Suite for E-Commerce & Creators
 </div>
 """,
     unsafe_allow_html=True,
