@@ -6,18 +6,17 @@ import requests
 import streamlit as st
 
 # ==============================================================================
-# 🎨 NASTAVENÍ ZNAČKY & LICENČNÍCH KLÍČŮ
+# 🎨 NASTAVENÍ ZNAČKY
 # ==============================================================================
-NAZEV_APLIKACE = "AI Marketing Studio PRO (Master Admin)"
-PODTITULEK_APLIKACE = "Centrální velitelské centrum pro tvorbu kampaní a správu licencí (ČR & Svět)"
+NAZEV_APLIKACE = "AI Marketing Studio PRO"
+PODTITULEK_APLIKACE = "Chytrý generátor klíčových slov a vysoce konverzních reklam pro Google, FB a Instagram"
 NAZEV_TVE_ZNACKY = "AI Marketing Studio"
-SALT_CZ = "MOJE_TAJNA_SUL_2026"
-SALT_GLOBAL = "GLOBAL_SECRET_SALT_2026"
+TAJNY_KLIC_LICENCI = "MOJE_TAJNA_SUL_2026"
 # ==============================================================================
 
 st.set_page_config(
     page_title=NAZEV_APLIKACE,
-    page_icon="👑",
+    page_icon="✨",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -33,12 +32,12 @@ footer {visibility: hidden;}
 section[data-testid="stSidebar"] {display: none;}
 
 .hero-banner {
-    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #6b21a8 100%);
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, #6b46c1 100%);
     padding: 35px 30px;
     border-radius: 16px;
     color: white;
     margin-bottom: 20px;
-    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+    box-shadow: 0 10px 25px rgba(30, 60, 114, 0.2);
 }
 .hero-title {
     font-size: 32px;
@@ -124,35 +123,106 @@ div.stButton > button:first-child:hover {
 )
 
 
-# --- GENERÁTORY KÓDŮ PRO OBĚ VERZE ---
-def create_code_cz(number_id):
+# --- UNIVERZÁLNÍ LICENČNÍ SYSTÉM ---
+LICENSE_DB_FILE = "activated_licenses.json"
+
+
+@st.cache_resource
+def get_activated_licenses():
+    if os.path.exists(LICENSE_DB_FILE):
+        try:
+            with open(LICENSE_DB_FILE, "r") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def save_activated_licenses(db):
+    try:
+        with open(LICENSE_DB_FILE, "w") as f:
+            json.dump(db, f)
+    except Exception:
+        pass
+
+
+def create_license_code(number_id):
     body = f"{number_id:04d}"
     signature = (
-        hashlib.sha256((body + SALT_CZ).encode()).hexdigest()[:3].upper()
+        hashlib.sha256((body + TAJNY_KLIC_LICENCI).encode())
+        .hexdigest()[:3]
+        .upper()
     )
     return f"PRO-{body}-{signature}"
 
 
-def create_code_global(number_id):
-    body = f"{number_id:04d}"
-    signature = (
-        hashlib.sha256((body + SALT_GLOBAL).encode()).hexdigest()[:3].upper()
-    )
-    return f"GLOBAL-{body}-{signature}"
+def verify_and_lock_license(code, user_api_key):
+    code = code.strip().upper()
+    parts = code.split("-")
+    if len(parts) != 3 or parts[0] != "PRO" or not parts[1].isdigit():
+        return (
+            False,
+            (
+                "❌ Neplatný licenční kód. Zkontrolujte jeho zadání z"
+                " objednávky."
+            ),
+        )
+
+    expected_code = create_license_code(int(parts[1]))
+    if code != expected_code:
+        return (
+            False,
+            (
+                "❌ Neplatný licenční kód. Zkontrolujte jeho zadání z"
+                " objednávky."
+            ),
+        )
+
+    clean_key = user_api_key.strip()
+    if not clean_key:
+        return (
+            True,
+            (
+                "✅ Licenční kód je platný! Nyní vedle vložte svůj Google AI"
+                " klíč."
+            ),
+        )
+
+    key_hash = hashlib.sha256(clean_key.encode()).hexdigest()
+    db = get_activated_licenses()
+
+    if code not in db:
+        db[code] = key_hash
+        save_activated_licenses(db)
+        return (
+            True,
+            "✅ Licence byla úspěšně aktivována a spárována s vaším klíčem!",
+        )
+    else:
+        if db[code] == key_hash:
+            return True, "✅ Licence je aktivní a ověřená!"
+        else:
+            return (
+                False,
+                (
+                    "❌ Tento licenční kód již byl aktivován jiným uživatelem a"
+                    " nelze jej použít podruhé!"
+                ),
+            )
 
 
 # --- VYKRESLENÍ HORNÍHO BANNERU ---
 st.markdown(
     f"""
 <div class="hero-banner">
-    <div class="hero-title">👑 {NAZEV_APLIKACE}</div>
+    <div class="hero-title">✨ {NAZEV_APLIKACE}</div>
     <div class="hero-subtitle">{PODTITULEK_APLIKACE}</div>
 </div>
 """,
     unsafe_allow_html=True,
 )
 
-# --- NAČTENÍ MASTER SECRETS ---
+# --- NAČTENÍ SECRETS ---
 saved_key = ""
 try:
     if "GOOGLE_API_KEY" in st.secrets:
@@ -160,61 +230,61 @@ try:
 except Exception:
     pass
 
-api_key = saved_key
-license_ok = True
-
-# --- VELÍNSKÉ CENTRUM LICENCÍ (POUZE PRO MAJITELE V TÉTO VIP VERZI) ---
-with st.expander(
-    "🎟️ CENTRÁLNÍ GENERÁTOR LICENCÍ PRO ZÁKAZNÍKY (Český Wix & Globální"
-    " Gumroad)",
-    expanded=True,
-):
-    col_typ, col_od, col_pocet = st.columns([1.5, 1, 1])
-
-    with col_typ:
-        typ_licence = st.radio(
-            "Vyberte typ licencí k vygenerování:",
-            [
-                "🇨🇿 České licence pro Wix (PRO-XXXX-XXX)",
-                "🌍 Mezinárodní licence pro Gumroad (GLOBAL-XXXX-XXX)",
-            ],
-        )
-
-    with col_od:
+# --- AUTORIZACE ---
+if saved_key:
+    api_key = saved_key
+    license_ok = True
+    with st.expander(
+        "🔑 VIP Majitelský režim je aktivní (Klikněte pro generátor licencí pro"
+        " zákazníky)"
+    ):
+        st.success("Jste přihlášen jako majitel. Váš API klíč je aktivní.")
+        st.markdown("##### 🎟️ Generátor unikátních kódů pro zákazníky")
         batch_start = st.number_input(
-            "Začít od čísla zákazníka:", min_value=1, value=1, step=50
+            "Vygenerovat sadu 20 kódů od čísla zákazníka:",
+            min_value=1,
+            value=1,
+            step=20,
         )
-
-    with col_pocet:
-        batch_count = st.selectbox(
-            "Kolik kódů naráz vygenerovat:", [20, 50, 100, 200, 500], index=2
-        )
-
-    # Vygenerování seznamu
-    if "České" in typ_licence:
         codes_list = "\n".join(
             [
-                create_code_cz(i)
-                for i in range(batch_start, batch_start + batch_count)
+                create_license_code(i)
+                for i in range(batch_start, batch_start + 20)
             ]
         )
-        st.caption(
-            "📋 Tyto kódy nahrajte do Google Tabulky / Make.com pro český Wix"
-            " e-shop:"
-        )
-    else:
-        codes_list = "\n".join(
-            [
-                create_code_global(i)
-                for i in range(batch_start, batch_start + batch_count)
-            ]
-        )
-        st.caption(
-            "📋 Tyto kódy vložte do Gumroadu v sekci 'License Keys -> Upload"
-            " your own keys':"
-        )
+        st.code(codes_list, language="text")
+else:
+    with st.expander(
+        "🔑 Aktivace licence a propojení Google AI klíče", expanded=True
+    ):
+        col_lic1, col_lic2 = st.columns(2)
+        with col_lic1:
+            user_license = st.text_input(
+                "1️⃣ Zadejte svůj unikátní licenční kód z objednávky:",
+                placeholder="PRO-0001-...",
+            )
+        with col_lic2:
+            api_key = st.text_input(
+                "2️⃣ Vložte svůj Google AI klíč (libovolný formát):",
+                type="password",
+                placeholder="Vložte váš klíč z Google AI Studia...",
+            )
 
-    st.code(codes_list, language="text")
+        if user_license:
+            license_ok, lic_msg = verify_and_lock_license(user_license, api_key)
+            if license_ok:
+                st.success(lic_msg)
+            else:
+                st.error(lic_msg)
+        else:
+            license_ok = False
+
+        st.markdown(
+            "❓ **Kde získat bezplatný Google klíč?** Otevřete **[Google AI"
+            " Studio](https://aistudio.google.com/apikey)**, klikněte na modré"
+            " tlačítko **Create API key** a zkopírovaný kód vložte do políčka"
+            " výše."
+        )
 
 # --- HLAVNÍ VSTUPNÍ FORMULÁŘ ---
 with st.container(border=True):
@@ -279,9 +349,6 @@ with st.container(border=True):
                 "🇸🇰 Slovenština",
                 "🇬🇧 Angličtina (English)",
                 "🇩🇪 Němčina (Deutsch)",
-                "🇫🇷 Francouzština (Français)",
-                "🇪🇸 Španělština (Español)",
-                "🇮🇹 Italština (Italiano)",
                 "🇵🇱 Polština (Polski)",
                 "🇭🇺 Maďarština (Magyar)",
             ],
@@ -304,6 +371,7 @@ with st.container(border=True):
             placeholder="např. Sleva 15 % s kódem JARO15, Doprava zdarma...",
         )
 
+    # --- ŽIVÝ SEMAFOR PŘIPRAVENOSTI ---
     st.write("")
     is_mode_url = "Možnost A" in vstupni_rezim
     has_valid_input = bool(
@@ -312,17 +380,19 @@ with st.container(border=True):
         else (manual_title.strip() or manual_desc.strip())
     )
 
-    if not api_key:
+    if not license_ok:
         st.warning(
-            "🔑 V Secrets chybí GOOGLE_API_KEY. Doplňte ho pro spuštění."
+            "🔒 Pro spuštění nejprve zadejte licenční kód v horní kartě."
         )
+    elif not api_key.strip():
+        st.warning("🔑 V horní kartě chybí Google AI API klíč.")
     elif not has_valid_input:
         if is_mode_url:
             st.info("ℹ️ Pro spuštění vložte výše webovou adresu (URL).")
         else:
             st.info("ℹ️ Pro spuštění popište výše svůj produkt či službu.")
     else:
-        st.success("🟢 Vše je připraveno ke generování (VIP režim majitele)!")
+        st.success("🟢 Vše je připraveno ke generování!")
 
     generate_clicked = st.button("✨ Vygenerovat kompletní kampaň")
 
@@ -333,61 +403,76 @@ status_placeholder = st.empty()
 def scrape_website(target_url):
     try:
         target_url = target_url.strip()
-        if not target_url.startswith("http"):
+        if not target_url.startswith(("http://", "https://")):
             target_url = "https://" + target_url
 
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                " (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-            )
+                " (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "Accept-Language": "cs-CZ,cs;q=0.9,en;q=0.8",
         }
         response = requests.get(target_url, headers=headers, timeout=15)
+
+        if response.status_code >= 400:
+            return (
+                f"Chyba: Webová stránka odmítla automatické načtení (HTTP"
+                f" {response.status_code}). Přepněte prosím na 'Možnost B' a"
+                " vložte krátký popis produktu ručně."
+            )
+
         soup = BeautifulSoup(response.content, "html.parser")
 
-        for script in soup(["script", "style", "nav", "footer"]):
+        for script in soup(["script", "style", "nav", "footer", "noscript"]):
             script.extract()
 
         text = soup.get_text(separator=" ")
         lines = (line.strip() for line in text.splitlines())
         clean_text = " ".join(line for line in lines if line)
-        return clean_text[:12000]
+
+        if len(clean_text) < 80:
+            return (
+                "Chyba: Z této stránky se nepodařilo načíst text (web"
+                " pravděpodobně vyžaduje JavaScript nebo blokuje roboty)."
+                " Přepněte prosím na 'Možnost B' a vložte popis produktu ručně."
+            )
+
+        return clean_text[:10000]
     except Exception as e:
         return f"Chyba při načítání webu: {e}"
 
 
-# --- 100% NADČASOVÉ NAPOJENÍ NA GOOGLE GEMINI ---
+# --- RYCHLÉ A SPOLEHLIVÉ NAPOJENÍ NA GOOGLE GEMINI ---
+def call_gemini_model(model_name, headers, payload):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+    response = requests.post(url, headers=headers, json=payload, timeout=90)
+
+    if response.status_code == 200:
+        data = response.json()
+        candidates = data.get("candidates", [])
+        if candidates:
+            parts = candidates[0].get("content", {}).get("parts", [])
+            # Spojíme všechny textové části a přeskočíme případné interní myšlenky (thought)
+            text_parts = [
+                p.get("text", "")
+                for p in parts
+                if isinstance(p, dict) and p.get("text") and not p.get("thought")
+            ]
+            final_text = "\n".join(text_parts).strip()
+            if final_text:
+                return True, final_text
+        return False, f"❌ Neočekávaná nebo prázdná odpověď od modelu {model_name}."
+
+    return (
+        False,
+        f"❌ Chyba ({response.status_code}) u modelu {model_name}: {response.text[:350]}",
+    )
+
+
 def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
     key = key.strip()
     headers = {"Content-Type": "application/json", "x-goog-api-key": key}
-
-    discovered_models = []
-    try:
-        models_url = "https://generativelanguage.googleapis.com/v1beta/models"
-        res = requests.get(
-            models_url, headers=headers, params={"key": key}, timeout=8
-        )
-        if res.status_code == 200:
-            for item in res.json().get("models", []):
-                m_name = item.get("name", "").replace("models/", "")
-                methods = item.get("supportedGenerationMethods", [])
-                if "generateContent" in methods and "gemini" in m_name.lower():
-                    discovered_models.append(m_name)
-    except Exception:
-        pass
-
-    candidate_models = sorted(discovered_models, reverse=True)
-    fallback_list = [
-        "gemini-3.8-flash",
-        "gemini-3.8-pro",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.0-flash",
-        "gemini-1.5-flash",
-    ]
-    for fb in fallback_list:
-        if fb not in candidate_models:
-            candidate_models.append(fb)
 
     if hint.strip():
         hint_instruction = f"""
@@ -492,52 +577,97 @@ def generate_ads(source_content, is_url_source, key, lang, tone, offer, hint):
     Piš naprosto přirozeně, lidsky a konverzačně v jazyce {lang}. Žádné strojové překlady ani škrobený žargon!
     """
 
+    # Bez parametru temperature (nové modely Gemini 4 jej nepotřebují / ignorují)
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.75},
     }
 
-    last_error = ""
-    for model_id in candidate_models:
-        clean_model = model_id.replace("models/", "")
-        endpoints = [
-            f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent",
-            f"https://generativelanguage.googleapis.com/v1/models/{clean_model}:generateContent",
-            f"https://aiplatform.googleapis.com/v1/publishers/google/models/{clean_model}:generateContent",
-        ]
+    # 1. Prioritní seznam aktuálních, rychlých a bezplatně dostupných textových modelů
+    preferred_models = [
+        "gemini-4-hydrogen",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-2.5-flash-lite",
+    ]
 
-        for gen_url in endpoints:
-            try:
-                response = requests.post(
-                    gen_url,
-                    headers=headers,
-                    params={"key": key},
-                    json=payload,
-                    timeout=60,
+    last_error = "❌ Nepodařilo se spojit s žádným modelem Google Gemini."
+
+    for model_id in preferred_models:
+        try:
+            ok, result = call_gemini_model(model_id, headers, payload)
+            if ok:
+                return result, model_id
+            last_error = result
+            # Pokud je API klíč neplatný, nemá smysl zkoušet další modely
+            if "API_KEY_INVALID" in result or "API key not valid" in result:
+                return (
+                    "❌ Zadaný Google AI API klíč je neplatný. Zkontrolujte jej"
+                    " prosím v Google AI Studiu (nebo v Streamlit Secrets).",
+                    "",
                 )
-                if response.status_code == 200:
-                    data = response.json()
-                    try:
-                        return data["candidates"][0]["content"]["parts"][0][
-                            "text"
-                        ]
-                    except Exception:
-                        last_error = f"❌ Neočekávaná odpověď od Googlu: {data}"
-                else:
-                    last_error = (
-                        f"❌ Chyba ({response.status_code}) u modelu"
-                        f" {clean_model}: {response.text}"
-                    )
-            except Exception as e:
-                last_error = f"❌ Chyba spojení: {e}"
+        except Exception as e:
+            last_error = f"❌ Chyba spojení u modelu {model_id}: {e}"
 
-    return last_error
+    # 2. Záložní vyfiltrovaná detekce (pouze kdyby všech 5 hlavních modelů selhalo)
+    excluded_keywords = (
+        "tts",
+        "image",
+        "banana",
+        "audio",
+        "live",
+        "transcribe",
+        "embedding",
+        "robotics",
+        "omni",
+        "computer",
+        "decision",
+        "veo",
+        "imagen",
+        "lyria",
+        "carbon",
+        "neon",
+        "argon",
+    )
+    try:
+        res = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            headers=headers,
+            timeout=10,
+        )
+        if res.status_code == 200:
+            extra_models = []
+            for item in res.json().get("models", []):
+                m_name = item.get("name", "").replace("models/", "")
+                methods = item.get("supportedGenerationMethods", [])
+                m_low = m_name.lower()
+                if (
+                    "generateContent" in methods
+                    and "gemini" in m_low
+                    and m_name not in preferred_models
+                    and not any(bad in m_low for bad in excluded_keywords)
+                ):
+                    extra_models.append(m_name)
+
+            for model_id in sorted(extra_models, reverse=True)[:3]:
+                ok, result = call_gemini_model(model_id, headers, payload)
+                if ok:
+                    return result, model_id
+                last_error = result
+    except Exception:
+        pass
+
+    return last_error, ""
 
 
 # --- HLAVNÍ SPOUŠTĚCÍ LOGIKA ---
 if generate_clicked:
-    if not api_key.strip():
-        status_placeholder.error("🔑 Chybí Google AI API klíč v Secrets.")
+    if not license_ok:
+        status_placeholder.error(
+            "🔒 Pro spuštění se prosím nejprve autorizujte v horní kartě."
+        )
+    elif not api_key.strip():
+        status_placeholder.error("🔑 Chybí Google AI API klíč v horní kartě.")
     elif not has_valid_input:
         status_placeholder.warning(
             "⚠️ Vyplňte prosím zadané údaje o produktu."
@@ -545,7 +675,7 @@ if generate_clicked:
     else:
         with status_placeholder.container():
             st.info(
-                "⏳ **Vytvářím vaši reklamní kampaň...** (zabere to cca 15–20"
+                "⏳ **Vytvářím vaši reklamní kampaň...** (zabere to cca 15–30"
                 " vteřin)\n\n• Načítám data o produktu\n• Hledám"
                 " nejkonverznější klíčová slova\n• Píšu texty pro Google, FB a"
                 " Instagram v přirozeném lidském tónu"
@@ -565,7 +695,7 @@ if generate_clicked:
         if is_url and source_text.startswith("Chyba"):
             status_placeholder.error(source_text)
         else:
-            ads_result = generate_ads(
+            ads_result, used_model = generate_ads(
                 source_text,
                 is_url,
                 api_key,
@@ -576,21 +706,23 @@ if generate_clicked:
             )
             status_placeholder.empty()
 
-            if ads_result.startswith("❌"):
-                st.error(ads_result)
+            if not ads_result or ads_result.startswith("❌"):
+                st.error(ads_result or "❌ Generování vrátilo prázdný výsledek.")
             else:
                 st.success(
                     f"✅ Kompletní kampaň i analýza klíčových slov ("
                     f"{target_language}) je připravena! Najetím myší na"
                     " libovolný rámeček zobrazíte ikonku 📋 pro zkopírování:"
                 )
+                if used_model:
+                    st.caption(f"🤖 Vygenerováno modelem: `{used_model}`")
                 st.markdown(ads_result)
 
 # --- VLASTNÍ NADČASOVÁ PATIČKA ---
 st.markdown(
     f"""
 <div class="custom-footer">
-    © 2026 <strong>{NAZEV_APLIKACE}</strong> | Master Control Panel
+    © 2026 <strong>{NAZEV_APLIKACE}</strong> | Profesionální AI nástroj pro e-shopy a marketéry
 </div>
 """,
     unsafe_allow_html=True,
